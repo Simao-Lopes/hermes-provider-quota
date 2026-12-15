@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.1.0
+
+- Moved the quota chip to the bottom-right desktop status bar. Reset times and the window breakdown are shown on hover.
+- Read quota through the focused session’s built-in account-usage API on current Hermes versions, with the original plugin endpoint as a fallback.
+
 ## 1.0.0 — 2026-11-06
 
 First public release.
