@@ -1,17 +1,15 @@
-# Provider Quota — live quota in the Hermes desktop composer
+# Provider Quota — live quota in the Hermes desktop status bar
 
-A tiny read-only chip beside the model picker that answers one question: **how much of my current
+A read-only chip in the bottom-right status bar that answers one question: **how much of my current
 provider's allowance is left?**
-
-![Provider Quota chip in the Hermes desktop composer](docs/chip-preview.png)
 
 It follows whichever provider the focused chat is actually using, refreshes once a minute, and
 shows reset countdowns on hover.
 
 ```
-Codex · 83% left · resets in 4h 8m        ← hover: Session 83% · Weekly 90% · Plus plan
+Codex · 83% left                         ← hover: Session 83% · Weekly 90% · reset times
 OpenRouter · $12.34 left                  ← hover: API-key budget, today/week/month spend
-OpenCode Go · 99% left · resets in 8h 12m ← hover: rolling / weekly / monthly
+OpenCode Go · 99% left                   ← hover: rolling / weekly / monthly
 ```
 
 No model calls, no telemetry, no new tools in the agent's schema, no edits to Hermes itself.
@@ -22,8 +20,9 @@ No model calls, no telemetry, no new tools in the agent's schema, no edits to He
 hermes plugins install Simao-Lopes/hermes-provider-quota --enable
 ```
 
-Then **restart Hermes once.** The desktop half hot-loads, but the plugin's backend route is mounted
-when the local `hermes serve` backend starts.
+In Hermes Desktop, turn on **Provider Quota** in **Capabilities → Plugins**
+(**Settings → Plugins** in classic). The chip uses Hermes’s account-usage API when available.
+If your setup needs the legacy plugin backend, restart Hermes once after installing it.
 
 Requirements: Hermes Agent with the desktop app, and the `hermes-agent` runtime (it ships
 `fastapi`/`httpx` already). macOS, Linux and Windows.
@@ -34,7 +33,7 @@ Verify:
 hermes plugins list --plain --no-bundled | grep provider-quota   # enabled
 ```
 
-Open a chat; the chip appears immediately left of the model picker. Hover it for the full
+Open a chat; the chip appears in the bottom-right status bar. Hover it for the full
 breakdown, click to refresh.
 
 Uninstall: `hermes plugins disable provider-quota` (and delete
@@ -59,12 +58,11 @@ and desktop chat remains available.)
 
 - **Read-only.** It calls the provider's own account/usage endpoint. It never sends a completion
   request, never writes to the provider, and never touches your session history.
-- **Credentials stay in the backend.** The router resolves the focused live session's agent
-  in-process and reuses that agent's credential and base URL. Credentials are never returned to the
-  renderer, logged, or persisted; the cache key is a SHA-256 digest, not the key.
-- **One request per credential per minute.** Cached for 60 s, keyed by provider + base URL + a
-  digest of the credential, so switching chats does not multiply provider calls. The chip polls at
-  most once a minute and revalidates when the window regains focus.
+- **Credentials stay in the backend.** Hermes’s gateway resolves the focused session’s account.
+  The legacy router uses that session’s own credentials and keys its cache by a SHA-256 digest.
+  Neither path returns credentials to the renderer.
+- **Refresh cadence.** The chip polls once a minute and can refresh on click or window focus.
+  The legacy router caches account reads for 60 seconds.
 - **Strict destination pinning.** OpenCode Go requests only go to `https://opencode.ai/zen/go/v1/usage`,
   and only when the session's own base URL is an `https://opencode.ai/...` endpoint; anything else
   is refused locally without sending the key.
@@ -78,21 +76,20 @@ and desktop chat remains available.)
 
 - **Desktop only.** The chip is a desktop-app plugin. The backend route also exists in
   `hermes dashboard`, but there is no chip to render it.
-- **Compute-host sessions** (process-isolated agents) show unavailable: the credential lives on the
-  other host and this plugin will not substitute a different account's quota.
-- **Remote gateways** need the plugin installed on the gateway that serves the chat.
-- Provider APIs change without notice. If a source disappears, the chip says unavailable rather
-  than guessing — the fix belongs in `dashboard/plugin_api.py`.
+- The legacy REST fallback can only read sessions local to its backend process. Remote gateways
+  can use Hermes’s built-in session account-usage API when supported.
+- Provider APIs change without notice. If no source can report the focused session’s allowance,
+  the chip says unavailable rather than guessing.
 
 ## How it is built
 
-One Hermes plugin, three halves:
+One Hermes plugin, three parts:
 
 | Path | Role |
 |---|---|
 | `plugin.yaml` + `__init__.py` | Native plugin manifest and a no-op `register(ctx)` — no tools, hooks or middleware |
 | `dashboard/plugin_api.py` | Read-only FastAPI router at `/api/plugins/provider-quota/quota`, mounted by the local backend |
-| `desktop/plugin.js` | The chip, contributed to `COMPOSER_AREAS.actions` with `@hermes/plugin-sdk` |
+| `desktop/plugin.js` | The chip, contributed to `STATUSBAR_AREAS.right`; it uses `session.account_usage` first |
 
 Hermes copies `desktop/plugin.js` into `$HERMES_HOME/desktop-plugins/provider-quota/` when the
 package is present, then hot-reloads it like any disk plugin.

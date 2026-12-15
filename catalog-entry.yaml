@@ -12,7 +12,7 @@
 name: provider-quota
 repo: https://github.com/Simao-Lopes/hermes-provider-quota
 sha: REPLACE_WITH_40_HEX_COMMIT_SHA
-description: Live current-provider quota chip for the Hermes desktop composer — remaining allowance,
+description: Live current-provider quota chip for the Hermes desktop status bar — remaining allowance,
   credit balance and reset times, read from the provider's own account API with no model calls.
 maintainer: Simao-Lopes
 tier: community

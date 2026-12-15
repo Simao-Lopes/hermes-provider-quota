@@ -48,15 +48,26 @@ const state = {
 }
 const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })
 const events = new Map()
+const rpcCalls = []
 const sdk = {
   host: {
     state,
+    request: async (method, params) => {
+      rpcCalls.push([method, params])
+      if (params.session_id === 'b') throw new Error('RPC unavailable')
+      return {
+        lines: ['Provider: openai-codex (Plus)',
+          'Session: 83% remaining (17% used) • resets in 4h 8m',
+          'Weekly: 90% remaining (10% used)'],
+        nous_route: false, nous_lines: ['Credits balance: $999.00'],
+      }
+    },
     onEvent: (event, callback) => { events.set(event, callback); return () => events.delete(event) },
   },
   useValue: store => useSyncExternalStore(store.subscribe, store.get, store.get),
   useQuery,
   queryClient,
-  COMPOSER_AREAS: { actions: 'composer.actions' },
+  STATUSBAR_AREAS: { right: 'statusBar.right' },
 }
 const wrap = exports => new vm.SyntheticModule(Object.keys(exports), function () {
   for (const [key, value] of Object.entries(exports)) this.setExport(key, value)
@@ -79,7 +90,7 @@ const codex = {
 }
 
 // ── text contract ────────────────────────────────────────────────────
-assert.equal(describeQuota(codex, NOW).text, 'Codex · 83% left · resets in 4h 8m')
+assert.equal(describeQuota(codex, NOW).text, 'Codex · 83% left')
 assert.match(describeQuota(codex, NOW).title, /Weekly: 90% left/)
 assert.match(describeQuota(codex, NOW).title, /Plus/)
 assert.equal(describeQuota({ ...codex, windows: [{ label: 'Weekly', used_percent: 95 }] }).low, true)
@@ -89,7 +100,7 @@ assert.equal(describeQuota({ ...codex, windows: [{ label: 'Weekly', used_percent
 assert.equal(describeQuota({
   ...codex,
   windows: [{ label: 'Session', used_percent: 2 }, { label: 'Weekly', used_percent: 99, reset_at: '2026-01-01T04:08:00Z' }],
-}, NOW).text, 'Codex · 1% left · resets in 4h 8m')
+}, NOW).text, 'Codex · 1% left')
 assert.equal(describeQuota({ provider: 'openrouter', available: true, details: ['Credits balance: $12.34'] }).text,
   'OpenRouter · $12.34 left')
 assert.equal(describeQuota({ provider: 'nous', available: true, details: ['Top-up credits: $3.00'] }).text,
@@ -117,7 +128,7 @@ const ctx = {
   },
 }
 plugin.register(ctx)
-assert.equal(contribution.area, 'composer.actions')
+assert.equal(contribution.area, 'statusBar.right')
 
 const root = createRoot(document.getElementById('root'))
 const settle = async () => { await act(async () => { await new Promise(r => setTimeout(r, 60)) }) }
@@ -125,8 +136,12 @@ const chip = () => document.querySelector('[data-provider-quota]')
 
 await act(async () => { root.render(React.createElement(QueryClientProvider, { client: queryClient }, contribution.render())) })
 await settle()
-assert.match(document.body.textContent, /Codex · 83% left/)
-assert.match(chip().title, /Weekly: 90% left/)
+assert.equal(document.body.textContent, 'Codex · 83% left')
+assert.match(chip().title, /Weekly: 90% remaining/)
+assert.match(chip().title, /resets in 4h 8m/)
+assert.doesNotMatch(chip().title, /999\.00/)
+assert.equal(JSON.stringify(rpcCalls[0]), JSON.stringify(['session.account_usage', { session_id: 'a', profile: 'default' }]))
+assert.equal(calls.length, 0)
 assert.match(chip().getAttribute('aria-label'), /^Codex · 83% left/)
 
 // a different focused session (different provider) re-reads quota
